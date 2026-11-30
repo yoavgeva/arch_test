@@ -24,6 +24,31 @@ defmodule ArchTest.Code.Authorization do
   end
 
   @doc false
+  # The endpoints `opts` declares public (`public: [{module, function}]`), which anyone may call by design. One the
+  # code doesn't have is refused, so the list can't name an endpoint that has gone.
+  @spec public(Code.t(), keyword()) :: MapSet.t({module(), atom()})
+  def public(code, opts) do
+    opts |> Keyword.get(:public, []) |> List.wrap() |> MapSet.new(&declared!(code, &1))
+  end
+
+  defp declared!(code, {module, name} = entry) when is_atom(module) and is_atom(name) do
+    if Enum.any?(endpoints(code, module, :reads), &match?({^module, ^name, _arity}, &1)),
+      do: entry,
+      else:
+        raise(
+          ArgumentError,
+          "public: #{inspect(module)}.#{name} is not an endpoint in the code checked"
+        )
+  end
+
+  defp declared!(_code, other),
+    do: raise(ArgumentError, "public: expected {module, function}, got: #{inspect(other)}")
+
+  @doc false
+  @spec public?(MapSet.t({module(), atom()}), Code.key()) :: boolean()
+  def public?(public, {module, name, _arity}), do: MapSet.member?(public, {module, name})
+
+  @doc false
   @spec policy_names([module()]) :: String.t()
   def policy_names([]), do: "a policy"
   def policy_names(policies), do: Enum.map_join(policies, " or ", &inspect/1)
