@@ -764,6 +764,34 @@ defmodule ArchTest.EffectsTest do
     end
   end
 
+  describe "writes_are_authorized/2 and public endpoints" do
+    test "an endpoint declared public passes, as signing in or asking for a password reset does; the others don't" do
+      opts = [policy: [EffectsFixture.Policy, EffectsFixture.PostRequireAdmin]]
+      flagged = &Enum.map(&1, fn violation -> {violation.module, violation.caller_function} end)
+      all = flagged.(capture(&Effects.writes_are_authorized/2, "EffectsFixture.Post*", opts))
+
+      public =
+        flagged.(
+          capture(
+            &Effects.writes_are_authorized/2,
+            "EffectsFixture.Post*",
+            opts ++ [public: [{EffectsFixture.PostController, :update}]]
+          )
+        )
+
+      assert {EffectsFixture.PostController, {:update, 2}} in all
+      assert public == all -- [{EffectsFixture.PostController, {:update, 2}}]
+    end
+
+    test "a public endpoint the code doesn't have is refused, so the list can't name one that has gone" do
+      assert_raise ArgumentError, ~r/EffectsFixture.PostController.gone\b.*not an endpoint/, fn ->
+        capture(&Effects.writes_are_authorized/2, "EffectsFixture.Post*",
+          public: [{EffectsFixture.PostController, :gone}]
+        )
+      end
+    end
+  end
+
   describe "writes_are_authorized/2 and transactions" do
     test "asking whether a transaction is open writes nothing" do
       assert capture(&Effects.writes_are_authorized/2, "EffectsFixture.ReplicaController") == []

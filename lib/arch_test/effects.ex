@@ -243,20 +243,27 @@ defmodule ArchTest.Effects do
 
   Otherwise anyone who can reach the endpoint can change any record whose id they send.
 
+  Some endpoints are for anyone by design: signing in, registering, asking for a password reset. Declare them with
+  `public:` rather than freezing them, so the test says why they pass; each must still name an endpoint the code has.
+
   ## Options
 
   - `:policy` — modules that check permissions, such as `MyApp.Policy` or a plug like `MyAppWeb.Plugs.RequireAdmin`
+  - `:public` — endpoints anyone may call, as `{MyAppWeb.SessionController, :create}`; each action of that name, or
+    each event of a LiveView's `handle_event/3`, passes. One the code doesn't have raises an `ArgumentError`.
   """
   @spec writes_are_authorized(ModuleSet.t(), keyword()) :: :ok
   def writes_are_authorized(%ModuleSet{} = subject, opts \\ []) do
     {configured, policies} = Authorization.policies(opts)
     {modules, code, effects} = Rules.analyze(subject, opts)
     routes = Authorization.routes(code, opts)
+    public = Authorization.public(code, opts)
     writes = &first_effect(&1, [:db_write], effects)
 
     violations =
       for module <- modules,
           endpoint <- Authorization.endpoints(code, module, :changes),
+          not Authorization.public?(public, endpoint),
           not Authorization.reads_only?(routes, endpoint),
           not Authorization.checked?(code, routes, endpoint, policies),
           {call, path} <- List.wrap(Authorization.unchecked(code, endpoint, writes)) do
@@ -285,11 +292,12 @@ defmodule ArchTest.Effects do
   that a GET route is a read like any other. Otherwise anyone can read any record by changing the id in the URL.
 
   Many records are public by design, such as published posts or packages, so this rule isn't in
-  `ArchTest.Recommended`: point it at the endpoints that show private data.
+  `ArchTest.Recommended`: point it at the endpoints that show private data, or declare the public ones.
 
   ## Options
 
   - `:policy` — modules that check permissions, such as `MyApp.Policy` or a plug like `MyAppWeb.Plugs.RequireAdmin`
+  - `:public` — endpoints anyone may call, as `{MyAppWeb.PostController, :show}`, as for `writes_are_authorized/2`
   """
   @spec reads_are_authorized(ModuleSet.t(), keyword()) :: :ok
   def reads_are_authorized(%ModuleSet{} = subject, opts \\ []) do
@@ -313,9 +321,12 @@ defmodule ArchTest.Effects do
 
     fetching = Reach.flowing(code, search)
 
+    public = Authorization.public(code, opts)
+
     violations =
       for module <- modules,
           endpoint <- Authorization.endpoints(code, module, :reads),
+          not Authorization.public?(public, endpoint),
           not Authorization.checked?(code, routes, endpoint, policies),
           {call, path, _carried} <-
             List.wrap(

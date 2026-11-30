@@ -451,6 +451,13 @@ defmodule ArchTest.DataTest do
                "pass the current user or scope to the code that reads, and scope the query to it, or check " <>
                  "DataFixture.Policy first"
     end
+
+    test "an endpoint declared public passes: a post anyone may read" do
+      assert capture(&Effects.reads_are_authorized/2, "DataFixture.**",
+               policy: DataFixture.Policy,
+               public: [{DataFixture.PostController, :show}]
+             ) == []
+    end
   end
 
   defp capture(rule, pattern, opts \\ []) do

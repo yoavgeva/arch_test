@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `writes_are_authorized/2` and `reads_are_authorized/2` take `public:`, the
+  endpoints anyone may call by design (signing in, registering, asking for a
+  password reset), as `{MyAppWeb.SessionController, :create}`. They pass, and
+  the test says why, instead of sitting in a freeze baseline. One the code
+  doesn't have raises an `ArgumentError`.
+
 ### Changed
 
 - Freeze baselines name a violation's file, not its line: code added or removed
